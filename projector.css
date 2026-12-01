@@ -1,6 +1,9 @@
-/* Projector page for day 2. Large type, read from the back of the room. */
+/* Projector page. Large type, read from the back of the room. Shares the s- view classes with screen.css. */
 body.proj { background: var(--palm); color: var(--on-palm); min-height: 100vh; }
-body.proj #app { min-height: 100vh; display: grid; grid-template-rows: 1fr auto; }
+body.proj #app { min-height: 100vh; display: flex; flex-direction: column; }
+body.proj #app > .p-main { flex: 1; }
+.p-center { justify-items: center; text-align: center; }
+.p-eyes { font-size: clamp(60px, 10vw, 180px); margin: 0; }
 .p-main { padding: 5vh 5vw 3vh; display: grid; align-content: center; gap: 4vh; }
 .p-q { font-size: clamp(32px, 3.6vw, 68px); font-weight: 700; line-height: 1.2; margin: 0; max-width: 32ch; }
 .p-count { font-size: clamp(24px, 2.6vw, 48px); color: var(--on-palm-2); margin: 0; max-width: none; }

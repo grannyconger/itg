@@ -1,6 +1,6 @@
 # Invest, Trade, or Bet?
 
-A live classroom lesson. Students: `student.html`. Teacher: `teacher.html`. Projector: `screen.html?cc=2B` (class totals and the clock only, never names).
+A live classroom lesson. Students: `student.html`. Teacher: `teacher.html`. Projector: `projector.html?cc=2B`, teacher PIN required. It follows the Run class controls and shows first names next to the closest crypto guesses. The older `screen.html?cc=2B` still works and never shows names.
 
 - Hosting: GitHub Pages. Data: Firestore in the Roll with the Market project. AI and scoring: the RWM Cloudflare Worker, `/itg/` routes.
 - Students sign in with a name and class. No accounts.

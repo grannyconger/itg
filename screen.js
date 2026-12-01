@@ -5,18 +5,7 @@
   const q = new URLSearchParams(location.search).get("cc");
   const cc = [...L.classCodes, "TEST"].includes(q) ? q : null;
   let st = null, err = "";
-  const DO = {
-    pre: ["Work on your own. This is not graded.", "Make your best guess.", "Write all three parts: Claim, Evidence, Reasoning."],
-    hook: ["Pick your guess, then press Confirm.", "Write the real number on your notes sheet."],
-    table: ["Watch the video.", "Fill in your notes sheet.", "Finish the quick check."],
-    lab: ["Write your prediction first.", "Jordan: use the S&P 500 calculator.", "Casey: run 10 years, 5 times.", "Write your results on your notes sheet."],
-    crypto: ["Type your guess in dollars.", "Press Send my guess.", "Wait for the reveal."],
-    review: ["Read the table.", "Copy two key numbers to your notes sheet."],
-    cer: ["Finish the 4 required items.", "Done early? Try the bonus items.", "Ask: can I point to it, or does it explain why?"],
-    sort: ["Round 1: pick the label.", "Round 2: scenarios 7, 8, and 9. Add evidence and reasoning.", "Use the coach, then revise."],
-    post: ["Work on your own. This is graded.", "Use a number from your notes sheet.", "Submit all three parts."],
-    done: ["Turn in your notes sheet.", "Make sure your post-test is submitted."]
-  };
+  const DO = L.projectorSteps;
   function draw() {
     if (!cc) { app.replaceChildren(h("div", { class: "s-main" }, h("h1", {}, "Pick a class"), h("p", { class: "s-sub" }, L.classCodes.map((c) => [h("a", { href: "?cc=" + c, style: "color:inherit" }, c), "   "])))); return; }
     if (!st) { app.replaceChildren(h("div", { class: "s-main" }, h("p", { class: "s-sub" }, err || "Connecting..."))); return; }
