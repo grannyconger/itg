@@ -38,47 +38,49 @@
 
   // What the teacher picked under "On the projector" decides the view. Eyes up wins over everything.
   // While the question of the day is open, the clock view shows the crypto question instead.
+  // Every view keeps the same frame: section name and clock on top, one block of content below.
   function draw() {
     if (!P.cc) return;
     if (!P.st) { app.replaceChildren(h("div", { class: "p-main" }, h("p", { class: "p-count" }, P.err || "Connecting..."))); return; }
     const id = current(L, P.st), ph = L.phases.find((p) => p.id === id), sc = P.st.screen || {};
     const view = P.st.eyes ? "eyes" : sc.view === "join" || !P.st.startedAt ? "join" : sc.view === "results" ? "results" : id === "crypto" ? "crypto" : "now";
-    const main = { eyes: eyesView, join: joinView, results: () => resultsView(sc), crypto: cryptoView, now: () => nowView(id, ph) }[view]();
-    const bar = h("div", { class: "p-phase" }, ph ? [h("span", {}, "Open now:"), h("b", {}, ph.name)] : h("span", {}, "No section is open yet"), h("span", { class: "clk", id: "clk" }));
-    app.replaceChildren(...[main, P.st.message ? h("div", { class: "s-msg", role: "status" }, P.st.message) : null, P.err ? h("div", { class: "s-err" }, P.err) : null, bar].filter(Boolean));
+    const main = { eyes: eyesView, join: joinView, results: () => resultsView(sc), crypto: () => cryptoView(id), now: () => nowView(id) }[view]();
+    const top = ph ? h("header", { class: "p-top" }, h("h1", { class: "p-name" }, ph.name), h("div", { class: "p-clock", id: "clk" })) : null;
+    app.replaceChildren(...[top, main, P.st.message ? h("div", { class: "s-msg p-msg", role: "status" }, P.st.message) : null, P.err ? h("div", { class: "s-err" }, P.err) : null].filter(Boolean));
     tick();
   }
-  const eyesView = () => h("div", { class: "p-main p-center" }, h("h1", { class: "p-eyes" }, "Eyes up here"));
+  const steps = (id) => h("ul", { class: "p-steps" }, ((L.projectorSteps || {})[id] || []).map((x) => h("li", {}, x)));
+  const eyesView = () => h("div", { class: "p-main p-center" }, h("p", { class: "p-eyes" }, "Eyes up here"));
   function joinView() {
     const url = location.host + location.pathname.replace(/projector(\.html)?$/, "");
-    return h("div", { class: "p-main s-join" }, h("div", { style: "display:grid;gap:3vh" }, h("h1", { class: "p-q" }, L.title), h("p", { class: "s-sub" }, "Go to"), h("p", { class: "s-url" }, url),
+    return h("div", { class: "p-main s-join" }, h("div", { style: "display:grid;gap:3vh" }, h("h2", { class: "p-q" }, L.title), h("p", { class: "s-sub" }, "Go to"), h("p", { class: "s-url" }, url),
       h("p", { class: "s-sub" }, `Sign in with your first name, last initial, and class ${P.cc}. Use the same name as last time.`)), h("div", { class: "art" }, plan()));
   }
   function resultsView(sc) {
     const rows = sc.rows || [];
-    return h("div", { class: "p-main" }, h("h1", { class: "p-q" }, sc.title || "Class results"), sc.sub ? h("p", { class: "s-sub" }, sc.sub) : null,
+    return h("div", { class: "p-main p-results" }, h("h2", { class: "p-q" }, sc.title || "Class results"), sc.sub ? h("p", { class: "s-sub" }, sc.sub) : null,
       sc.kind === "nums" ? h("div", { class: "s-nums" }, rows.map((r) => h("div", {}, h("b", {}, r.value), h("span", {}, r.label)))) :
       h("div", { class: "s-bars" }, rows.map((r, n) => h("div", { class: "s-bar" + (r.right ? " right" : "") }, h("span", {}, r.label), h("b", {}, r.value), h("div", { class: "track" }, h("i", { style: `width:${Math.round((r.frac || 0) * 100)}%;background:${BEDS[n % 8]}` }))))));
   }
-  const nowView = (id, ph) => h("div", { class: "p-main s-two" }, h("h1", { class: "p-q" }, ph ? ph.name : "Hang tight"), h("ul", { class: "s-list" }, ((L.projectorSteps || {})[id] || []).map((x) => h("li", {}, x))));
-  function cryptoView() {
+  const nowView = (id) => h("div", { class: "p-main" }, id ? steps(id) : h("p", { class: "p-eyes" }, "Hang tight"));
+  function cryptoView(id) {
     const C = L.crypto, rv = P.st.cryptoReveal;
     const all = Object.keys(P.recs).map((k) => Object.assign({ _id: k }, P.recs[k]));
     const said = all.filter((s) => s.crypto && typeof s.crypto.guess === "number");
-    const main = h("div", { class: "p-main" }, h("h1", { class: "p-q" }, C.q),
-      h("p", { class: "p-count", role: "status" }, h("b", {}, String(said.length)), ` of ${all.length} guesses in`));
-    if (rv) {
-      const close = said.map((s) => ({ s, off: Math.abs(s.crypto.guess - rv.value) })).sort((a, b) => a.off - b.off).slice(0, 3);
-      main.append(h("p", { class: "p-math" }, `1 BTC = $${rv.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} × ${C.coins.toLocaleString()}`),
-        h("p", { class: "p-value" }, money(rv.value)),
-        close.length ? h("div", { class: "p-close" }, h("h2", {}, "Closest guesses"), close.map((x) => h("div", {}, h("b", {}, first(x.s)), h("span", {}, money(x.s.crypto.guess))))) : null);
-    }
+    if (!rv) return h("div", { class: "p-main" }, h("h2", { class: "p-q" }, C.q), steps(id), h("p", { class: "p-count", role: "status" }, h("b", {}, String(said.length)), ` of ${all.length} guesses in`));
+    // After the reveal the room already knows the question, so the answer takes the space
+    const main = h("div", { class: "p-main" }, h("h2", { class: "p-q" }, `${C.coins.toLocaleString()} Bitcoin today`));
+    const close = said.map((s) => ({ s, off: Math.abs(s.crypto.guess - rv.value) })).sort((a, b) => a.off - b.off).slice(0, 3);
+    main.append(h("p", { class: "p-math" }, `1 BTC = $${rv.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} × ${C.coins.toLocaleString()}`),
+      h("p", { class: "p-value" }, money(rv.value)),
+      close.length ? h("div", { class: "p-close" }, h("h3", {}, "Closest guesses"), close.map((x) => h("div", {}, h("b", {}, first(x.s)), h("span", {}, money(x.s.crypto.guess))))) : null);
     return main;
   }
+  // Paused shows the frozen time with the word Paused, so the room is never left guessing.
   function tick() {
     const el = document.getElementById("clk"); if (!el || !P.st) return;
-    const r = current(L, P.st) ? remaining(P.st) : null;
-    el.textContent = r == null ? "" : r > 0 ? clock(r) + " left" : "Time";
+    const r = current(L, P.st) ? remaining(P.st) : null, paused = typeof P.st.left === "number";
+    el.replaceChildren(r == null ? "" : r > 0 ? clock(r) : "Time", r > 0 && paused ? h("span", { class: "p-paused" }, "Paused") : "");
     el.classList.toggle("over", r != null && r <= 0);
   }
   setInterval(tick, 1000);

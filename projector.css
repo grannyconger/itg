@@ -1,21 +1,32 @@
-/* Projector page. Large type, read from the back of the room. Shares the s- view classes with screen.css. */
+/* Projector page. Read from the back of the room. Shares the s- view classes with screen.css.
+   Same frame on every view: section name and clock on top, one block of content, the class note at the bottom. */
 body.proj { background: var(--palm); color: var(--on-palm); min-height: 100vh; }
 body.proj #app { min-height: 100vh; display: flex; flex-direction: column; }
 body.proj #app > .p-main { flex: 1; }
+
+.p-top { display: flex; align-items: center; justify-content: space-between; gap: 4vw; padding: 4vh 5vw 0; }
+.p-name { font-size: clamp(44px, 5vw, 96px); font-weight: 700; line-height: 1.1; margin: 0; }
+.p-clock { font-size: clamp(88px, 11vw, 210px); font-weight: 700; line-height: 1; white-space: nowrap; }
+.p-clock.over { color: var(--sand); }
+.p-paused { display: block; font-size: clamp(28px, 2.8vw, 52px); text-align: right; color: var(--sand); }
+
+.p-main { padding: 3vh 5vw 5vh; display: grid; align-content: center; gap: 3.5vh; }
 .p-center { justify-items: center; text-align: center; }
-.p-eyes { font-size: clamp(60px, 10vw, 180px); margin: 0; }
-.p-main { padding: 5vh 5vw 3vh; display: grid; align-content: center; gap: 4vh; }
-.p-q { font-size: clamp(32px, 3.6vw, 68px); font-weight: 700; line-height: 1.2; margin: 0; max-width: 32ch; }
-.p-count { font-size: clamp(24px, 2.6vw, 48px); color: var(--on-palm-2); margin: 0; max-width: none; }
+.p-eyes { font-size: clamp(60px, 10vw, 180px); font-weight: 700; line-height: 1.1; margin: 0; max-width: none; }
+.p-steps { font-size: clamp(40px, 4.4vw, 84px); line-height: 1.2; margin: 0; padding-left: 1.1em; display: grid; gap: 3.5vh; max-width: 30ch; }
+.p-q { font-size: clamp(36px, 3.8vw, 72px); font-weight: 700; line-height: 1.2; margin: 0; max-width: 32ch; }
+.p-count { font-size: clamp(28px, 2.8vw, 52px); color: var(--on-palm-2); margin: 0; max-width: none; }
 .p-count b { color: var(--on-palm); }
-.p-math { font-size: clamp(26px, 2.8vw, 52px); margin: 0; max-width: none; color: var(--on-palm-2); }
+.p-math { font-size: clamp(28px, 2.8vw, 52px); margin: 0; max-width: none; color: var(--on-palm-2); }
 .p-value { font-size: clamp(64px, 9vw, 170px); font-weight: 700; line-height: 1; color: var(--sand); margin: 0; }
 .p-close { display: flex; flex-wrap: wrap; gap: 3vh 6vw; }
-.p-close h2 { width: 100%; font-size: clamp(24px, 2.4vw, 44px); margin: 0; color: var(--on-palm-2); font-weight: 500; }
+.p-close h3 { width: 100%; font-size: clamp(28px, 2.6vw, 48px); margin: 0; color: var(--on-palm-2); font-weight: 500; }
 .p-close div b { display: block; font-size: clamp(36px, 4vw, 76px); line-height: 1.1; }
-.p-close div span { font-size: clamp(22px, 2.2vw, 40px); color: var(--on-palm-2); }
-.p-phase { background: var(--palm-2); padding: 2.4vh 5vw; display: flex; flex-wrap: wrap; align-items: baseline; gap: 1vh 3vw; font-size: clamp(24px, 2.6vw, 48px); }
-.p-phase b { font-weight: 700; } .p-phase .clk { margin-left: auto; font-weight: 700; } .p-phase .clk.over { color: var(--sand); }
+.p-close div span { font-size: clamp(26px, 2.4vw, 44px); color: var(--on-palm-2); }
+.p-results .s-bars { font-size: clamp(28px, 2.8vw, 52px); }
+.p-results .s-nums span { font-size: clamp(24px, 2.4vw, 44px); }
+.p-msg { font-size: clamp(30px, 3vw, 56px); padding: 3vh 5vw; }
+
 .p-gate { max-width: 460px; margin: 18vh auto 0; padding: 0 20px; display: grid; gap: 12px; }
 .p-gate h1 { font-size: 40px; margin: 0 0 8px; }
 .p-gate input, .p-gate select { color: var(--ink); }
