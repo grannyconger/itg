@@ -1,0 +1,67 @@
+// Day 2 projector. PIN gated like the teacher page, because it shows first names next to guesses.
+(function () {
+  const L = window.LESSON, Store = window.Store, { h, remaining, clock, current } = window.UI;
+  const app = document.getElementById("app");
+  const codes = [...L.classCodes, "TEST"];
+  const P = { cc: null, st: null, recs: {}, offs: [], err: "" };
+  const money = (n) => "$" + Math.round(n).toLocaleString();
+  const first = (s) => String(s.name || s._id).trim().split(/\s+/)[0];
+
+  function gate(msg) {
+    const inp = h("input", { type: "password", id: "pin", autocomplete: "off", "aria-label": "PIN" }), err = h("div", { class: "err", role: "alert" }, msg || "");
+    const go = async () => {
+      err.textContent = "Checking...";
+      try { await Store.signInTeacher(inp.value.trim()); err.textContent = ""; pick(); } catch (e) { err.textContent = e.message; }
+    };
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    app.replaceChildren(h("div", { class: "p-gate" }, h("h1", {}, "Projector sign in"), h("label", { for: "pin" }, "Teacher PIN"), inp, err, h("button", { class: "btn", onclick: go }, "Open projector")));
+    inp.focus();
+  }
+  function pick() {
+    const want = new URLSearchParams(location.search).get("cc");
+    if (codes.includes(want)) return open(want);
+    const sel = h("select", { id: "cc", "aria-label": "Class" }, codes.map((c) => h("option", { value: c }, "Class " + c)));
+    app.replaceChildren(h("div", { class: "p-gate" }, h("h1", {}, "Pick a class"), sel, h("button", { class: "btn", onclick: () => open(sel.value) }, "Show this class")));
+  }
+  function open(cc) {
+    P.offs.forEach((f) => f());
+    Object.assign(P, { cc, st: null, recs: {}, err: "" });
+    const q = new URLSearchParams(location.search); q.set("cc", cc); history.replaceState(null, "", "?" + q);
+    draw();
+    const fail = (e) => { console.warn(e); P.err = "Connection lost. Refresh this page."; draw(); };
+    P.offs = [
+      Store.subscribeState(cc, (x) => { P.st = x; P.err = ""; draw(); }, fail),
+      Store.subscribeAll(cc, "students", (m) => { P.recs = m; draw(); }, fail)
+    ];
+  }
+
+  function draw() {
+    if (!P.cc) return;
+    if (!P.st) { app.replaceChildren(h("div", { class: "p-main" }, h("p", { class: "p-count" }, P.err || "Connecting..."))); return; }
+    const C = L.crypto, rv = P.st.cryptoReveal;
+    const all = Object.keys(P.recs).map((k) => Object.assign({ _id: k }, P.recs[k]));
+    const said = all.filter((s) => s.crypto && typeof s.crypto.guess === "number");
+    const main = h("div", { class: "p-main" }, h("h1", { class: "p-q" }, C.q),
+      h("p", { class: "p-count", role: "status" }, h("b", {}, String(said.length)), ` of ${all.length} guesses in`));
+    if (rv) {
+      const close = said.map((s) => ({ s, off: Math.abs(s.crypto.guess - rv.value) })).sort((a, b) => a.off - b.off).slice(0, 3);
+      main.append(h("p", { class: "p-math" }, `1 BTC = $${rv.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} × ${C.coins.toLocaleString()}`),
+        h("p", { class: "p-value" }, money(rv.value)),
+        close.length ? h("div", { class: "p-close" }, h("h2", {}, "Closest guesses"), close.map((x) => h("div", {}, h("b", {}, first(x.s)), h("span", {}, money(x.s.crypto.guess))))) : null);
+    }
+    const id = current(L, P.st), ph = L.phases.find((p) => p.id === id);
+    const bar = h("div", { class: "p-phase" }, ph ? [h("span", {}, "Open now:"), h("b", {}, ph.name)] : h("span", {}, "No section is open yet"), h("span", { class: "clk", id: "clk" }));
+    app.replaceChildren(...[main, P.err ? h("div", { class: "s-err" }, P.err) : null, bar].filter(Boolean));
+    tick();
+  }
+  function tick() {
+    const el = document.getElementById("clk"); if (!el || !P.st) return;
+    const r = current(L, P.st) ? remaining(P.st) : null;
+    el.textContent = r == null ? "" : r > 0 ? clock(r) + " left" : "Time";
+    el.classList.toggle("over", r != null && r <= 0);
+  }
+  setInterval(tick, 1000);
+  document.addEventListener("dblclick", () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); });
+
+  Store.authReady().then(async (u) => { if (u && (await Store.isTeacher().catch(() => false))) pick(); else gate(); });
+})();

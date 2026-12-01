@@ -3,7 +3,7 @@
   const cfg = window.ITG_CONFIG, L = window.LESSON;
   const teacher = !!window.ITG_TEACHER;
   // The teacher page uses its own Firebase app, so testing both pages in one browser never mixes sign-ins.
-  const appName = teacher ? "itg-teacher" : window.ITG_SCREEN ? "itg-screen" : null;
+  const appName = teacher ? "itg-teacher" : window.ITG_PROJECTOR ? "itg-projector" : window.ITG_SCREEN ? "itg-screen" : null;
   const app = appName ? firebase.initializeApp(cfg.firebase, appName) : firebase.initializeApp(cfg.firebase);
   const auth = app.auth(), db = app.firestore();
   try { db.settings({ ignoreUndefinedProperties: true, experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) {}
@@ -59,6 +59,8 @@
     const run = () => rest(cc, opt).catch(() => rest(cc, opt, true)).catch((e) => { throw new Error("That change did NOT reach the class (" + (e.name === "AbortError" ? "no answer from the server" : e.message) + "). Check the Wi-Fi and try again. If it keeps failing, reload this page and sign in again."); });
     const p = chain.then(run); chain = p.catch(() => {}); return p;
   }
+  // Class state left over from an earlier day opens nothing. The teacher's first change writes the new day.
+  const today = (d) => (!d || !L.day || d.day === L.day ? d : Object.assign({}, d, { unlocked: [], phase: null, startedAt: null, endsAt: null, left: null, eyes: false, message: "", cryptoReveal: null, screen: { view: "join", rows: [] } }));
   const stable = (v) => JSON.stringify(v, (k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
   // A listener that errors is dead for good, so start a new one.
   function listen(ref, next, err) {
@@ -83,17 +85,18 @@
       await auth.signInWithCustomToken(token);
     },
     signOut: () => auth.signOut(),
+    isTeacher: async () => !!(auth.currentUser && (await auth.currentUser.getIdTokenResult()).claims.itgTeacher),
 
     // Live listener, plus a slow check in case the listener stalls without an error.
     subscribeState(cc, cb, err) {
       let last = null, seen = 0, timer, stop = false;
       const got = (d) => { seen++; const k = stable(d); if (k === last) return; last = k; cb(d); };
-      const off = listen(lesson(cc), (s) => got(s.exists ? s.data() : { unlocked: ["pre"] }), err);
-      const poll = () => { timer = setTimeout(async () => { const n = seen; try { const d = await rest(cc, {}); if (!stop && n === seen) got(d || { unlocked: ["pre"] }); } catch (e) { console.warn("state check", e); } if (!stop) poll(); }, 35000 + Math.random() * 15000); };
+      const off = listen(lesson(cc), (s) => got(today(s.exists ? s.data() : { unlocked: [] })), err);
+      const poll = () => { timer = setTimeout(async () => { const n = seen; try { const d = await rest(cc, {}); if (!stop && n === seen) got(today(d || { unlocked: [] })); } catch (e) { console.warn("state check", e); } if (!stop) poll(); }, 35000 + Math.random() * 15000); };
       poll();
       return () => { stop = true; clearTimeout(timer); off(); };
     },
-    setState: writeState,
+    setState: (cc, x) => writeState(cc, x).then(today),
 
     async loadStudent(cc, k) {
       const s = await timeout(stu(cc, k).get({ source: "server" }), 15000, "Cannot reach the server");

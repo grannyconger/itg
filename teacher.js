@@ -20,7 +20,9 @@
   const problem = (e) => { console.warn(e); alertBar(e.message || String(e)); };
   function alertBar(m) { $("bar").replaceChildren(...(m ? [h("span", {}, m), h("button", { class: "btn ghost", onclick: () => alertBar("") }, "Dismiss")] : [])); }
   // Shows the change only after the server confirms it.
-  const stateSet = (x) => { const cc = T.cc; return Store.setState(cc, x).then((d) => { alertBar(""); if (d && cc === T.cc) { T.state = d; draw(); } }, problem); };
+  // The first change on a new day clears the old day's sections, clock, and reveals.
+  const fresh = () => ({ day: L.day, unlocked: [], phase: null, startedAt: null, endsAt: null, left: null, eyes: false, message: "", hookReveal: false, cryptoReveal: null, screen: { view: "join", rows: [] } });
+  const stateSet = (x) => { const cc = T.cc; if (T.state.day !== L.day) x = Object.assign(fresh(), x); return Store.setState(cc, x).then((d) => { alertBar(""); if (d && cc === T.cc) { T.state = d; draw(); } }, problem); };
   const minute = 60000, phaseAt = (id) => L.phases.findIndex((p) => p.id === id);
   const now = () => window.UI.current(L, T.state);
 
@@ -50,7 +52,7 @@
   }
   function merge() {
     T.students = Object.keys(T.recs).map((k) => Object.assign({ _id: k }, T.recs[k], { sc: T.scores[k] || {} })).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-    schedule(); liveHook();
+    schedule(); liveHook(); liveLab();
   }
   function pickClass(cc) {
     T.cc = cc || T.cc || L.classCodes[0];
@@ -92,10 +94,15 @@
       return [Math.min(7, Object.keys(d.mc || {}).length + n(["C", "E", "R"].map((k) => g(d, "cer." + k)))), 8];
     }
     if (id === "hook") return [fin ? 1 : 0, 1];
-    if (id === "cer") return [n(L.cer.items.map((x) => g(s, "cer.items." + x.id + ".correct") || (x.type === "short" && g(s, "cer.items." + x.id)))), L.cer.items.length];
-    if (id === "sort") { const a = [...L.sorter.round1, ...L.sorter.round2]; return [n(a.map((q) => g(s, "sort." + q.id + ".label"))), a.length]; }
+    if (id === "crypto") return [g(s, "crypto.guess") !== undefined ? 1 : 0, 1];
+    // required items only. Bonus items do not count
+    if (id === "cer") { const a = reqItems(); return [n(a.map((x) => g(s, "cer.items." + x.id + ".correct") || (x.type === "short" && g(s, "cer.items." + x.id)))), a.length]; }
+    if (id === "sort") { const a = reqSort(); return [n(a.map((q) => g(s, "sort." + q.id + ".label"))), a.length]; }
     return [fin ? 1 : 0, 1];
   }
+  const reqItems = () => L.cer.items.filter((x) => L.cer.required.includes(x.id));
+  const reqR2 = () => L.sorter.round2.filter((q) => L.sorter.required2.includes(q.id));
+  const reqSort = () => [...L.sorter.round1, ...reqR2()];
   const tracked = (id) => L.saved.includes(id) || id === "hook";
   const finished = (s, id) => { const [d, t] = progress(s, id); return d >= t; };
   // Who to walk over to, most urgent first.
@@ -134,6 +141,66 @@
       stateSet({ screen: next }).then(() => (liveBusy = false));
     }, 2000);
   }
+  // ---------- day 2 question of the day: live Bitcoin price ----------
+  async function btcPrice() {
+    const get = async (url, pick, source) => {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 6000);
+      try {
+        const r = await fetch(url, { cache: "no-store", signal: c.signal });
+        if (!r.ok) throw new Error(source + " said " + r.status);
+        const p = Number(pick(await r.json()));
+        if (!(p > 0)) throw new Error(source + " sent no price");
+        return { price: p, source };
+      } finally { clearTimeout(t); }
+    };
+    try { return await get("https://api.coinbase.com/v2/prices/BTC-USD/spot", (j) => j.data.amount, "Coinbase"); }
+    catch (e) { console.warn(e); return await get("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd", (j) => j.bitcoin.usd, "CoinGecko"); }
+  }
+  const reveal = (price, source) => stateSet({ cryptoReveal: { price: Math.round(price * 100) / 100, value: Math.round(price * L.crypto.coins), fetchedAt: Date.now(), source } });
+  function cryptoControls() {
+    const said = T.students.filter((s) => typeof g(s, "crypto.guess") === "number"), rv = T.state.cryptoReveal, n = T.students.length;
+    const err = h("div", { class: "err", role: "alert" });
+    const live = h("button", { id: "btc", class: "btn", onclick: async () => {
+      live.disabled = true; live.textContent = "Getting the price...";
+      try { const p = await btcPrice(); await reveal(p.price, p.source); }
+      catch (e) { console.warn(e); live.disabled = false; live.textContent = "Get live price and reveal"; err.textContent = "Could not get a live price. Type one below."; }
+    } }, rv ? "Get a fresh price" : "Get live price and reveal");
+    const man = h("input", { type: "text", id: "btcman", inputmode: "decimal", placeholder: "Price of 1 BTC", "aria-label": "Price of 1 Bitcoin in dollars", style: "max-width:180px" });
+    const useMan = () => { const p = Number(man.value.replace(/[$,\s]/g, "")); if (!(p > 0)) { err.textContent = "Type the price of 1 Bitcoin, for example 95000"; return; } man.blur(); reveal(p, "typed by teacher"); };
+    man.addEventListener("keydown", (e) => { if (e.key === "Enter") useMan(); });
+    const close = rv ? said.map((s) => ({ s, off: Math.abs(s.crypto.guess - rv.value) })).sort((a, b) => a.off - b.off).slice(0, 3) : [];
+    return [h("h2", {}, `Guesses: ${said.length} of ${n}`),
+      rv ? h("p", {}, h("b", {}, `1 BTC = $${rv.price.toLocaleString()} × ${L.crypto.coins.toLocaleString()} = $${rv.value.toLocaleString()}`), h("span", { class: "muted" }, `, ${rv.source}, ${new Date(rv.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`)) : null,
+      close.length ? h("p", {}, "Closest: " + close.map((x) => `${x.s.name || x.s._id} ($${x.s.crypto.guess.toLocaleString()})`).join(", ")) : null,
+      h("div", { class: "seg" }, live, rv ? btn("Hide answer", () => stateSet({ cryptoReveal: null })) : null),
+      h("details", { style: "margin-top:8px" }, h("summary", {}, "Type a price instead"), h("div", { class: "row", style: "margin-top:8px" }, man, btn("Reveal with this price", useMan))), err];
+  }
+
+  // ---------- class lab results for the review. Students cannot read each other's work, so the teacher page posts them ----------
+  function labStats() {
+    const runs = [], finals = [];
+    let n = 0;
+    T.students.forEach((s) => {
+      const rs = (g(s, "lab.caseyRuns") || []).map((r) => r && r.total).filter((x) => typeof x === "number"), j = Number(g(s, "lab.jordanFinal"));
+      if (rs.length || j > 0) n++;
+      runs.push(...rs); if (j > 0) finals.push(j);
+    });
+    finals.sort((a, b) => a - b);
+    const mid = finals.length ? (finals.length % 2 ? finals[(finals.length - 1) / 2] : (finals[finals.length / 2 - 1] + finals[finals.length / 2]) / 2) : null;
+    // both numbers are needed for the review, otherwise students see the defaults
+    return runs.length && mid ? { n, casey: Math.round(runs.reduce((a, x) => a + x, 0) / runs.length), jordan: Math.round(mid) } : { n: 0 };
+  }
+  let labTimer = null;
+  function liveLab() {
+    if (labTimer || !T.gotStudents || T.state.day !== L.day) return;
+    labTimer = setTimeout(() => {
+      labTimer = null;
+      const x = labStats(), y = T.state.labStats || {};
+      if (x.n === (y.n || 0) && x.casey === y.casey && x.jordan === y.jordan) return;
+      stateSet({ labStats: x });
+    }, 3000);
+  }
+
   // ---------- projector results. Totals only, never names ----------
   function results(id) {
     const S = T.students;
@@ -246,16 +313,16 @@
       h("div", { class: "seg", style: "margin-top:6px" }, btn(T.state.eyes ? "Return to work" : "Eyes up", () => stateSet({ eyes: !T.state.eyes }), T.state.eyes ? "on" : "ghost")),
       h("details", { style: "margin-top:22px" }, h("summary", {}, "More lesson controls"), h("div", { class: "seg" },
         at > 0 ? btn("Back to " + L.phases[at - 1].name, () => goTo(L.phases[at - 1].id)) : null,
-        btn("Open every section", () => { if (confirm("Open every section for this class, post-test too?")) stateSet({ unlocked: L.phases.map((x) => x.id), phase: id || "pre" }); }),
-        btn("Reset class to the pre-test", () => { if (confirm("Close every section except the pre-test? Student work stays.")) stateSet({ unlocked: ["pre"], phase: null, startedAt: null, endsAt: null, left: null, eyes: false, hookReveal: false, message: "", screen: { view: "join", rows: [] } }); }))));
+        btn("Open every section", () => { if (confirm("Open every section for this class, post-test too?")) stateSet({ unlocked: L.phases.map((x) => x.id), phase: id || L.phases[0].id }); }),
+        btn("Reset class to the start", () => { if (confirm("Close every section and hide the answer? Student work stays.")) stateSet(fresh()); }))));
     const ul = (a) => h("ul", {}, a.map((x) => h("li", {}, x)));
     const mid = h("section", { class: "script" }, !p ? h("p", { class: "muted" }, "Press Start lesson to open the pre-test and start the clock.") : [h("h2", {}, "Say"), h("p", {}, N.say), h("h2", {}, "Do"), ul(N.run || []), (N.ask || []).length ? [h("h2", {}, "Ask"), ul(N.ask)] : null, h("h2", {}, "Watch for"), h("p", { style: "font-size:18px" }, N.watch), h("p", { class: "trim hidden", id: "trim" }, "Running over. " + N.trim)]);
-    const url = "screen.html?cc=" + T.cc;
+    const url = "projector.html?cc=" + T.cc;
     const said = T.students.filter((s) => g(s, "hook.choice") !== undefined), shown = !!T.state.hookReveal;
     const guesses = id === "hook" ? [h("h2", {}, `Guesses: ${said.length} of ${n}`),
       h("div", { class: "list" }, L.hook.choices.map((c, i) => { const w = said.filter((s) => s.hook.choice === i); return h("div", { style: "padding:6px 0" }, h("b", {}, `${c}${i === L.hook.answer ? " (answer)" : ""}: ${w.length}`), h("div", { class: "muted" }, w.map((s) => s.name || s._id).join(", "))); })),
       h("div", { class: "seg" }, h("button", { id: "reveal", class: "btn" + (shown ? " ghost" : ""), onclick: () => stateSet({ hookReveal: !shown, screen: hookScreen(!shown) }) }, shown ? "Hide the answer" : "Reveal the answer"))] : null;
-    const right = h("section", {}, guesses, h("h2", {}, "Needs a check-in"),
+    const right = h("section", {}, guesses, id === "crypto" ? cryptoControls() : null, h("h2", {}, "Needs a check-in"),
       list.length ? h("div", { class: "list" }, list.slice(0, 7).map((x) => h("button", { onclick: () => openPanel(x.s._id) }, h("b", {}, x.s.name || x.s._id), h("span", {}, x.why)))) : h("p", { class: "muted" }, id && !tracked(id) ? "Not tracked in this section." : n ? "Everyone is on track." : "Students show up here if they stall or fall behind."),
       list.length > 7 ? h("p", { class: "muted" }, `and ${list.length - 7} more`) : null,
       h("h2", {}, "On the projector"),
@@ -266,9 +333,9 @@
   }
 
   // ---------- STUDENTS ----------
-  const COLS = [["name", "Name"], ["phase", "Last saved"], ["prog", "Progress"], ["preMC", "Pre MC"], ["preCER", "Pre CER"], ["practice", "Practice"], ["r1", "Sort 1"], ["r2", "Sort 2"], ["postMC", "Post MC"], ["postCER", "Post CER"], ["growth", "Growth"], ["status", "Grade"]];
+  const COLS = [["name", "Name"], ["phase", "Last saved"], ["prog", "Progress"], ["preMC", "Pre MC"], ["preCER", "Pre CER"], ["crypto", "Crypto guess"], ["practice", "Practice"], ["r1", "Sort 1"], ["r2", "Sort 2"], ["postMC", "Post MC"], ["postCER", "Post CER"], ["growth", "Growth"], ["status", "Grade"]];
   function studentsView() {
-    const val = (x, k) => { const v = k === "prog" ? x.frac : k === "phase" ? phaseAt(x.s.phase) : x.r[k]; return v == null || v === "-" ? -99 : typeof v === "string" && /^[+-]?\d/.test(v) ? parseFloat(v) : v; };
+    const val = (x, k) => { const v = k === "prog" ? x.frac : k === "phase" ? phaseAt(x.s.phase) : k === "crypto" ? g(x.s, "crypto.guess") : x.r[k]; return v == null || v === "-" ? -99 : typeof v === "string" && /^[+-]?\d/.test(v) ? parseFloat(v) : v; };
     const all = T.students.map((s) => { const [d, t] = progress(s, s.phase); return { s, r: studentRow(s), prog: s.phase ? `${d}/${t}` : "-", frac: s.phase ? d / t : null }; });
     const body = h("tbody", {});
     const fill = () => {
@@ -412,14 +479,16 @@
   }
 
   function studentRow(s) {
-    const pr = L.cer.items.map((it) => g(s, "cer.items." + it.id)).filter(Boolean);
+    // practice and round 2 count the required items only
+    const req = reqItems(), pr = req.map((it) => g(s, "cer.items." + it.id)).filter(Boolean);
     const r1 = L.sorter.round1.map((q) => g(s, "sort." + q.id)).filter(Boolean);
-    const r2 = L.sorter.round2.map((q) => g(s, "sort." + q.id + ".ai.score")).filter((x) => typeof x === "number");
+    const r2 = reqR2().map((q) => g(s, "sort." + q.id + ".ai.score")).filter((x) => typeof x === "number"), guess = g(s, "crypto.guess");
     const b = best(s), preC = g(s, "sc.pre.cerScore"), postC = b ? cerFor(s, b) : null;
     return {
       name: s.name, phase: (L.phases.find((p) => p.id === s.phase) || {}).name || "-",
       preMC: g(s, "sc.pre.mcScore"), preCER: preC,
-      practice: pr.length ? Math.round((pr.filter((x) => x.firstTry).length / L.cer.items.length) * 100) + "%" : "-",
+      crypto: typeof guess === "number" ? "$" + guess.toLocaleString() : "-",
+      practice: pr.length ? Math.round((pr.filter((x) => x.firstTry).length / req.length) * 100) + "%" : "-",
       r1: r1.length ? `${r1.filter((x) => x.firstTry).length}/${L.sorter.round1.length}` : "-",
       r2: r2.length ? fmt(avg(r2)) : "-",
       status: g(s, "sc.published") ? "Published" : b && reviewed(s, b) ? "Reviewed" : waiting(s).includes("post") ? "Scoring" : b ? "To review" : "-",
@@ -445,6 +514,7 @@
     const r2 = L.sorter.round2.map((q) => ({ q, x: g(s, "sort." + q.id) })).filter((y) => y.x && y.x.evidence);
     const box = h("div", {}, h("div", { class: "row" }, h("h2", {}, name), h("span", { class: "push" }), close),
       h("table", { class: "t" }, L.phases.filter((p) => tracked(p.id)).map((p) => { const [d, t] = progress(s, p.id); return h("tr", {}, h("td", {}, p.name, s.phase === p.id ? h("b", {}, ", last saved") : null), h("td", { class: "num" }, `${d} of ${t}`)); })),
+      g(s, "crypto.guess") !== undefined ? h("p", {}, `Crypto guess: $${g(s, "crypto.guess").toLocaleString()}.`, g(s, "crypto.feel") ? ` Pizza buyer feels: ${g(s, "crypto.feel")}` : "") : null,
       list.length ? [...list].reverse().map((a) => h("div", { style: "margin-top:22px" }, h("div", { class: "row" }, h("h3", { style: "margin:0" }, `Post-test attempt ${a.n}`), h("span", { class: "push" }), btn(reviewed(s, a) ? "Change score" : "Grade", () => { const k = id + ":" + a.n; delete T.drafts[k]; T.drafts[k] = Object.assign(draftFor({ id: k, s, a }), { hold: true }); T.item = k; T.tab = "grade"; closePanel(); draw(); })),
         h("p", {}, `Multiple choice ${a.mcScore} of ${L.post.mc.length}. CER ${cerFor(s, a) ?? "pending"}${reviewed(s, a) ? ", reviewed" : ", not reviewed"}.`))) : h("p", { class: "muted" }, "No post-test yet."),
       r2.length ? h("details", { style: "margin:14px 0" }, h("summary", {}, `Scenario writing (${r2.length})`), r2.map(({ q, x }) => h("div", { style: "margin:14px 0" }, h("p", { style: "margin:0 0 4px" }, q.text), h("span", { class: "tag t-" + x.label }, x.label), h("div", { class: "cer-box E" }, x.evidence), h("div", { class: "cer-box R" }, x.reasoning)))) : null,
@@ -467,12 +537,12 @@
   }
 
   function csv() {
-    const head = ["Name", "Class", "Phase", "Pre MC", "Pre CER", "Practice first try", "Sort R1", "Sort R2 avg", "Post MC", "Post CER (AI)", "Post CER (final)", "CER growth", "Attempt counted", "Status", "Post Claim", "Post Evidence", "Post Reasoning"];
+    const head = ["Name", "Class", "Phase", "Pre MC", "Pre CER", "Crypto guess", "Practice first try (required)", "Sort R1", "Sort R2 avg (required)", "Post MC", "Post CER (AI)", "Post CER (final)", "CER growth", "Attempt counted", "Status", "Post Claim", "Post Evidence", "Post Reasoning"];
     const q = (v) => { v = String(v ?? ""); if (/^[=+@]|^-\D/.test(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
     const lines = [head.map(q).join(",")];
     T.students.forEach((s) => {
       const r = studentRow(s), b = best(s) || {};
-      lines.push([r.name, T.cc, r.phase, r.preMC, r.preCER, r.practice, r.r1, r.r2, r.postMC, b.cerScore, r.postCER, r.growth, b.n, r.status, g(b, "cer.C"), g(b, "cer.E"), g(b, "cer.R")].map(q).join(","));
+      lines.push([r.name, T.cc, r.phase, r.preMC, r.preCER, g(s, "crypto.guess"), r.practice, r.r1, r.r2, r.postMC, b.cerScore, r.postCER, r.growth, b.n, r.status, g(b, "cer.C"), g(b, "cer.E"), g(b, "cer.R")].map(q).join(","));
     });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([lines.join("\n")], { type: "text/csv" }));

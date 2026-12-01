@@ -10,8 +10,10 @@
     hook: ["Pick your guess, then press Confirm.", "Write the real number on your notes sheet."],
     table: ["Watch the video.", "Fill in your notes sheet.", "Finish the quick check."],
     lab: ["Write your prediction first.", "Jordan: use the S&P 500 calculator.", "Casey: run 10 years, 5 times.", "Write your results on your notes sheet."],
-    cer: ["Read the everyday example.", "Work through the 8 practice items.", "Ask: can I point to it, or does it explain why?"],
-    sort: ["Round 1: pick the label.", "Round 2: add your evidence and reasoning.", "Use the coach, then revise."],
+    crypto: ["Type your guess in dollars.", "Press Send my guess.", "Wait for the reveal."],
+    review: ["Read the table.", "Copy two key numbers to your notes sheet."],
+    cer: ["Finish the 4 required items.", "Done early? Try the bonus items.", "Ask: can I point to it, or does it explain why?"],
+    sort: ["Round 1: pick the label.", "Round 2: scenarios 7, 8, and 9. Add evidence and reasoning.", "Use the coach, then revise."],
     post: ["Work on your own. This is graded.", "Use a number from your notes sheet.", "Submit all three parts."],
     done: ["Turn in your notes sheet.", "Make sure your post-test is submitted."]
   };

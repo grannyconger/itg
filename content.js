@@ -7,19 +7,48 @@ window.LESSON = {
   title: "Invest, Trade, or Bet?",
   classCodes: ["2B", "4B"],
 
-  // Only these sections save to the database. The question of the day sends one guess per student.
-  saved: ["pre", "cer", "sort", "post"],
+  // Day 2 of the lesson. Class state written on day 1 has no day field, so every page treats its open sections as closed.
+  day: 2,
 
+  // Only these sections save to the database. The question of the day sends one guess per student.
+  saved: ["pre", "crypto", "cer", "sort", "post"],
+
+  // Day 2, 25 minutes. Day 1 ran pre, hook, table, lab. Their content stays below so old work still reads.
   phases: [
-    { id: "pre", name: "Pre-test", minutes: 6 },
-    { id: "hook", name: "Question of the day", minutes: 2 },
-    { id: "table", name: "Three ways to use money", minutes: 8 },
-    { id: "lab", name: "Simulation lab", minutes: 14 },
-    { id: "cer", name: "CER practice", minutes: 10 },
-    { id: "sort", name: "Scenario sorter", minutes: 8 },
-    { id: "post", name: "Post-test", minutes: 11 },
+    { id: "crypto", name: "Question of the day", minutes: 3 },
+    { id: "review", name: "Three ways to grow money", minutes: 5 },
+    { id: "cer", name: "CER practice", minutes: 6 },
+    { id: "sort", name: "Scenario sorter", minutes: 5 },
+    { id: "post", name: "Post-test", minutes: 5 },
     { id: "done", name: "Wrap up", minutes: 1 }
   ],
+
+  // ---------- DAY 2 QUESTION OF THE DAY ----------
+  crypto: {
+    q: "In 2010, someone bought 2 pizzas using 10,000 Bitcoin (worth about $30). How much is 10,000 Bitcoin worth today?",
+    coins: 10000,
+    followUp: "What emotion do you think the pizza buyer feels now?"
+  },
+
+  // ---------- DAY 2 REVIEW ----------
+  review: {
+    rows: [
+      { label: "What it is", investing: "Buying and holding something that can grow, for years", trading: "Buying and selling fast to profit from short-term price swings", gambling: "Betting money on an outcome where the house sets the odds" },
+      { label: "Time frame", investing: "Years to decades", trading: "Minutes to weeks", gambling: "Seconds to one game" },
+      { label: "Who has the odds?", investing: "Over long periods, the odds have favored you", trading: "Hard to call, most short-term traders lose to the market", gambling: "The house, every time" },
+      { label: "Example", investing: "$300 a month into an S&P 500 index fund", trading: "Buying a stock at 9:45 am and selling at 2 pm", gambling: "A $10 sports bet or a $2 Powerball ticket" }
+    ],
+    numbers: [
+      { value: "$9 vs $10", label: "A $10 bet that wins pays $9. A loss costs $10." },
+      { value: "House edge", label: "That missing $1 is the sportsbook's built-in cut" },
+      { value: "About 53%", label: "Wins needed just to break even" },
+      { value: "1 in 292 million", label: "Odds of winning the Powerball jackpot" },
+      { value: "$109 billion", label: "Spent on lottery tickets in the U.S. in 2025" }
+    ],
+    // Shown when the class has no saved lab results
+    labDefaults: { casey: "about -$1,800", jordan: "about double the $36,000 put in" },
+    note: "Use these numbers on your notes sheet and in your CER."
+  },
 
   // ---------- PRE-TEST ----------
   pre: {
@@ -149,7 +178,14 @@ window.LESSON = {
     cer: {
       id: "postCER",
       prompt: "Your cousin wants to get rich by betting $10 a day on sports. Should he? Write a Claim, Evidence, and Reasoning. Use at least one number from your notes sheet.",
-      factBox: null
+      // The class lab results are added below these on the student page.
+      factBox: [
+        "A $10 bet that wins pays $9. A loss costs $10.",
+        "That missing $1 is the house edge, the sportsbook's built-in cut",
+        "You need to win about 53% of bets just to break even",
+        "Odds of winning the Powerball jackpot: about 1 in 292 million",
+        "Americans spent about $109 billion on lottery tickets in 2025"
+      ]
     }
   },
 
@@ -196,11 +232,17 @@ window.LESSON = {
 
   // ---------- CER PRACTICE ----------
   cer: {
-    detective: "Evidence is the CLUE. Reasoning is the detective explaining what the clue MEANS.",
+    // Each part of a CER answers one question. Students see these questions everywhere they write.
+    parts: {
+      C: { name: "Claim", q: "What is your answer?", help: "One sentence that answers the question. It can start with Yes or No." },
+      E: { name: "Evidence", q: "What is your proof?", help: "A fact, a number, or something that happened. Something you can point to." },
+      R: { name: "Reasoning", q: "Why does your proof show your answer is right?", help: "Connect your proof to your answer. Use because, so, or this means." }
+    },
+    detective: "Evidence is the clue. Reasoning is the detective explaining what the clue means.",
     tests: {
-      C: "Claim: your answer. One sentence. Could start with Yes or No.",
-      E: "Evidence: something you can POINT TO. A number, a fact, something you saw.",
-      R: "Reasoning: WHY the evidence proves the claim. Usually has because, so, or this means."
+      C: "What is your answer? One sentence.",
+      E: "What is your proof? A fact or number you can point to.",
+      R: "Why does your proof show your answer is right? Use because, so, or this means."
     },
     dailyLife: [
       { topic: "Weather", C: "I should bring a jacket today.", E: "My weather app says it will be 41 degrees at 3 pm.", R: "41 degrees is cold enough that I'll be freezing walking to my car, so a jacket keeps me comfortable." },
@@ -215,81 +257,85 @@ window.LESSON = {
       E: ["The data shows...", "In the simulation, ...", "According to my notes, ...", "I saw that...", "For example, ...", "___ out of ___ times, ...", "The number ___ shows that..."],
       R: ["This shows that... because...", "This matters because...", "This means...", "Because of the house edge, ...", "Over a long time, this means...", "This proves my claim because...", "If this keeps happening, ..."]
     },
+    // Day 2 practice. New ids (p1 to p8) so answers to the day 1 items (c1 to c8, in git history) do not count here.
+    // Students must finish these four. The rest are bonus.
+    required: ["p2", "p3", "p7", "p8"],
     items: [
       {
-        id: "c1", type: "match", title: "Matching: running late",
-        prompt: "Match each sentence to Claim, Evidence, or Reasoning.",
+        id: "p1", type: "match", title: "Match: the phone plan",
+        prompt: "Match each sentence to the question it answers.",
         sentences: [
-          { text: "It's 7:52 and the bus comes at 7:55.", answer: "E" },
-          { text: "I'm going to miss the bus.", answer: "C" },
-          { text: "It takes me 6 minutes to walk to the stop, so 3 minutes isn't enough time.", answer: "R" }
+          { text: "My plan costs $65 a month, and I only use 3 GB of data.", answer: "E" },
+          { text: "I should switch to a cheaper phone plan.", answer: "C" },
+          { text: "I am paying for much more data than I use, so a smaller plan would save me money every month.", answer: "R" }
         ]
       },
       {
-        id: "c2", type: "label", title: "Label it: Casey's bets",
-        prompt: "Label each sentence C, E, or R.",
+        id: "p2", type: "label", title: "Label it: the pizza Bitcoin",
+        prompt: "Pick Claim, Evidence, or Reasoning for each sentence.",
         sentences: [
-          { text: "Betting $10 a day is not a good way for Casey to build wealth.", answer: "C" },
-          { text: "In my simulation, Casey lost money in all 5 of his 10-year runs.", answer: "E" },
-          { text: "A win only pays $9 but a loss costs $10, so even winning half the time slowly drains his money.", answer: "R" },
-          { text: "Casey finished only 1 out of 10 years with a profit.", answer: "E" }
+          { text: "Keeping the 10,000 Bitcoin would have been a better choice than buying the pizzas.", answer: "C" },
+          { text: "The 10,000 Bitcoin were worth about $30 in 2010.", answer: "E" },
+          { text: "Today those same coins are worth hundreds of millions of dollars.", answer: "E" },
+          { text: "Because the price of Bitcoin rose so much over 15 years, the coins became worth far more than the pizzas.", answer: "R" }
         ]
       },
       {
-        id: "c3", type: "mc", title: "Spot the mistake",
-        prompt: "Dante wrote this CER. Which part did he label WRONG?\n\nClaim: Jordan made a smart choice.\nEvidence: Jordan put in $36,000 and ended with way more than that.\nReasoning: Jordan's account was worth more than he put in.",
+        id: "p3", type: "mc", title: "Spot the mistake",
+        prompt: "Maya wrote this CER.\n\nClaim: Sports betting is a bad way to make money.\nEvidence: A $10 bet that wins only pays $9.\nReasoning: Sports betting is risky and you can lose money.\n\nWhat is wrong with her Reasoning?",
         choices: [
-          "The Claim is really Evidence",
-          "The Reasoning is really more Evidence. It repeats what happened instead of explaining WHY",
-          "The Evidence is really the Claim",
-          "Nothing is wrong"
+          "Nothing. It is strong reasoning.",
+          "It never explains how the $9 payout makes bettors lose money over time.",
+          "It is a number, so it is really Evidence.",
+          "It disagrees with her Claim."
         ],
         answer: 1,
-        explain: "His 'reasoning' just repeats a fact you can point to. Real reasoning explains why: the index fund owns real companies that grow over time, so time works for Jordan."
+        explain: "Her reasoning does not use her proof. Strong reasoning connects them: a win pays $9 but a loss costs $10, so even winning half your bets slowly drains your money."
       },
       {
-        id: "c4", type: "fill", title: "Fill in the blank",
-        prompt: "Complete the Reasoning: \"Because the sportsbook keeps a small cut called the ______ ______, a bettor who wins half the time loses money over time.\"",
-        answers: ["house edge", "the house edge", "vig", "vigorish", "juice"],
-        explain: "The house edge is the built-in advantage. It's why a win pays $9 instead of $10."
+        id: "p4", type: "fill", title: "Fill in the blank",
+        prompt: "Complete the Reasoning: \"Jordan's money grew because he left it invested for many ______, so his gains had time to keep growing.\"",
+        answers: ["years", "year", "decades"],
+        hint: "Hint: it is a unit of time. Investing is about the long term.",
+        explain: "Time is what made Jordan's money grow. Investing is about the long term."
       },
       {
-        id: "c5", type: "label", title: "Label it: Jordan's plan",
-        prompt: "Label each sentence C, E, or R.",
+        id: "p5", type: "label", title: "Label it: the day trader",
+        prompt: "Pick Claim, Evidence, or Reasoning for each sentence.",
         sentences: [
-          { text: "Over 10 years, Jordan's $300 a month grew to more than the $36,000 he put in.", answer: "E" },
-          { text: "An index fund owns pieces of hundreds of companies, so when those companies grow over years, Jordan's money grows with them.", answer: "R" },
-          { text: "Jordan's plan was a better way to build wealth than Casey's.", answer: "C" }
+          { text: "Day trading is not a reliable way for Riley to build wealth.", answer: "C" },
+          { text: "Riley made 40 trades last month and ended the month down $220.", answer: "E" },
+          { text: "Each trade is a guess about a short-term price move, so every extra trade is another chance to guess wrong.", answer: "R" }
         ]
       },
       {
-        id: "c6", type: "mc", title: "Pick the best evidence",
-        prompt: "Claim: The lottery is a bad way to get rich. Which is the BEST evidence?",
+        id: "p6", type: "mc", title: "Pick the best evidence",
+        prompt: "Claim: The index fund was a better choice than sports betting.\nWhich sentence is the BEST proof?",
         choices: [
-          "The lottery is really bad.",
-          "The odds of winning the Powerball jackpot are about 1 in 292 million.",
-          "This means you will probably lose your money.",
-          "My uncle says it's a waste."
+          "Index funds are just better.",
+          "Jordan put in $36,000 and ended with about double that, while Casey lost money in most of his runs.",
+          "This means time helps your money grow.",
+          "My cousin says betting is fun."
         ],
         answer: 1,
-        explain: "Evidence is something you can point to, like a number. 'This means...' is reasoning. 'My uncle says' is an opinion, not a fact."
+        explain: "Evidence is proof you can point to, like the numbers from the lab. \"This means...\" is reasoning. \"Just better\" and \"my cousin says\" are opinions."
       },
       {
-        id: "c7", type: "mc", title: "Pick the best reasoning",
-        prompt: "Claim: Day trading is riskier than investing.\nEvidence: Most day traders lose money over a year.\nWhich is the BEST reasoning?",
+        id: "p7", type: "mc", title: "Pick the best reasoning",
+        prompt: "Claim: Buying a lottery ticket every week is a poor plan to get rich.\nEvidence: The odds of winning the Powerball jackpot are about 1 in 292 million.\nWhich sentence is the BEST reasoning?",
         choices: [
-          "Day traders buy and sell a lot.",
-          "Most day traders lose money.",
-          "Day traders have to guess short-term price swings correctly over and over, and one bad guess can wipe out a week of gains, so the risk keeps adding up.",
-          "I would never day trade."
+          "The lottery is a waste of money.",
+          "The odds are about 1 in 292 million.",
+          "With odds that small, a person could buy a ticket every week for their whole life and almost surely never win, so nearly all the money is lost.",
+          "I would never play the lottery."
         ],
         answer: 2,
-        explain: "Choice C explains WHY the evidence proves the claim. B just repeats the evidence. A is a fact without a 'why.' D is an opinion."
+        explain: "C connects the proof to the answer and explains why. B only repeats the evidence. A and D are opinions."
       },
       {
-        id: "c8", type: "short", title: "Write the Reasoning",
-        prompt: "Claim: I should not spend my whole paycheck on scratch-offs.\nEvidence: I spent $50 on scratch-offs and won back $12.\nWrite ONE Reasoning sentence. Use an opener like \"This shows... because...\"",
-        model: "This shows I lost $38, and because the lottery is designed to pay out less than it takes in, spending more would most likely mean losing more.",
+        id: "p8", type: "short", title: "Write the Reasoning",
+        prompt: "Claim: Lena should not put all her savings into a meme coin.\nEvidence: The coin's price dropped 60% in one week last month.\nWrite ONE Reasoning sentence. It answers: why does the proof show the answer is right?",
+        model: "This shows the price can swing wildly in just days, so if it drops again right after she buys, she could lose most of her savings.",
         keywords: ["because", "so", "means", "shows", "since", "therefore"]
       }
     ]
@@ -297,6 +343,8 @@ window.LESSON = {
 
   // ---------- SCENARIO SORTER ----------
   sorter: {
+    // Day 2: round 1 plus these from round 2. The rest of round 2 is bonus.
+    required2: ["s7", "s8", "s9"],
     round1: [
       { id: "s1", text: "Maya puts $50 a month into an S&P 500 index fund and plans to leave it until she's 60.", answer: "investing", why: "Long time frame and she owns pieces of hundreds of companies." },
       { id: "s2", text: "Devon buys a hyped stock at 9:45 am and sells it at 2 pm to grab a quick jump.", answer: "trading", why: "Bought and sold the same day to profit from a price swing." },
