@@ -1,7 +1,7 @@
 (function () {
   const L = window.LESSON, Store = window.Store;
   const app = document.getElementById("app"), nav = document.getElementById("nav");
-  const S = { cc: null, name: null, k: null, rec: {}, score: {}, state: { unlocked: ["pre"] }, phase: null, seen: null, offs: [] };
+  const S = { cc: null, name: null, k: null, rec: {}, score: {}, state: { unlocked: [] }, phase: null, seen: null, offs: [] };
   const banner = document.getElementById("banner");
   Store.onSaveStatus(({ pending, failed }) => {
     const el = document.getElementById("save");
@@ -54,7 +54,7 @@
   let pending = {};
   // Sections that are not saved (table, lab) live only in this browser, so a reload keeps the place.
   const localKey = () => `itg-local:${L.id}:${S.cc}:${S.k}`;
-  function keepLocal() { try { localStorage.setItem(localKey(), JSON.stringify({ table: S.rec.table, lab: S.rec.lab, done: S.rec.done })); } catch (e) {} }
+  function keepLocal() { try { localStorage.setItem(localKey(), JSON.stringify({ table: S.rec.table, lab: S.rec.lab, review: S.rec.review, done: S.rec.done })); } catch (e) {} }
   const pendKey = () => `itg-pend:${L.id}:${S.cc}:${S.k}`;
   function keepPending() { try { localStorage.setItem(pendKey(), JSON.stringify(pending)); } catch (e) {} }
   const isMap = (x) => x && typeof x === "object" && !Array.isArray(x);
@@ -79,7 +79,7 @@
   // ---------- sign in ----------
   function signIn(message) {
     nav.classList.add("hidden"); banner.classList.add("hidden");
-    S.offs.forEach((f) => f()); S.offs = []; S.k = null; S.phase = null; S.seen = null; S.state = { unlocked: ["pre"] };
+    S.offs.forEach((f) => f()); S.offs = []; S.k = null; S.phase = null; S.seen = null; S.state = { unlocked: [] }; S.welcome = null; S.sortRound = null;
     document.getElementById("note").classList.add("hidden");
     document.getElementById("who").replaceChildren();
     const q = new URLSearchParams(location.search), codes = q.get("cc") === "TEST" ? ["TEST"] : L.classCodes;
@@ -90,7 +90,7 @@
       if (Store.key(name.value).length < 2) { err.textContent = "Enter your first name and last initial"; return; }
       if (!sel.value) { err.textContent = "Pick your class"; return; }
       btn.disabled = true; btn.textContent = "Signing in...";
-      await start(name.value.trim(), sel.value, (m) => { err.textContent = m; btn.disabled = false; btn.textContent = "Start"; });
+      await start(name.value.trim().replace(/\s+/g, " "), sel.value, (m) => { err.textContent = m; btn.disabled = false; btn.textContent = "Start"; });
     } }, "Start");
     [name, sel].forEach((x) => { x.addEventListener("input", () => (err.textContent = "")); x.addEventListener("keydown", (e) => { if (e.key === "Enter") btn.click(); }); });
     const want = codes.find((c) => c === q.get("cc")); if (want) sel.value = want;
@@ -103,11 +103,13 @@
   }
 
   async function start(name, cc, fail) {
+    // The key ignores case, spaces, and punctuation, so "ana  b" finds the record saved as "Ana B".
     const k = Store.key(name);
-    let rec;
+    let rec, back = false;
     try {
       const uid = await Store.signInStudent();
       rec = await Store.loadStudent(cc, k);
+      back = !!(rec && rec.name);
       const base = { name: (rec && rec.name) || name, joinedAt: (rec && rec.joinedAt) || Date.now() };
       if (!rec || rec.ownerUid !== uid || !rec.name) await Store.saveStudent(cc, k, base);
       rec = Object.assign({}, rec, base);
@@ -115,7 +117,7 @@
       console.warn(e);
       return fail(e.code === "permission-denied" ? "That name is in use on another computer. If it is yours, ask your teacher to release it. If not, add more of your last name." : "Cannot reach the server. Check the Wi-Fi and try again.");
     }
-    Object.assign(S, { name: rec.name, cc, k, rec, phase: null, seen: null, hookErr: "" }); hookPick = undefined;
+    Object.assign(S, { name: rec.name, cc, k, rec, phase: null, seen: null, hookErr: "", welcome: back ? "Welcome back, " + rec.name : null, cryptoSeen: null, labSeen: null }); hookPick = undefined;
     pending = {}; Object.keys(dirty).forEach((d) => delete dirty[d]);
     try { S.rec = deep(S.rec, JSON.parse(localStorage.getItem(localKey())) || {}); } catch (e) {}
     try { const p = JSON.parse(localStorage.getItem(pendKey())); if (p) { pending = Object.fromEntries(Object.entries(p).filter(([x]) => L.saved.includes(x) || x === "hook" || x === "phase")); S.rec = deep(S.rec, p); flushQuiet(); } } catch (e) {}
@@ -123,14 +125,18 @@
     document.getElementById("who").replaceChildren(h("span", {}, `${S.name}, ${cc} `), h("button", { class: "link", onclick: () => { flushQuiet(); try { localStorage.removeItem("itg-me"); } catch (e) {} signIn(); } }, "Sign out"));
     S.offs.push(Store.subscribeState(cc, (st) => {
       const shown = S.seen && S.state.hookReveal;
-      S.state = st || { unlocked: ["pre"] };
+      S.state = st || { unlocked: [] };
       const reveal = S.seen && !shown && S.state.hookReveal && isOpen("hook"), rehook = !!shown !== !!S.state.hookReveal;
+      const cr = JSON.stringify(S.state.cryptoReveal || null), recrypto = S.cryptoSeen !== null && S.cryptoSeen !== cr; S.cryptoSeen = cr;
+      const ls = JSON.stringify(S.state.labStats || null), relab = S.labSeen != null && S.labSeen !== ls; S.labSeen = ls;
       tickClock(); drawEyes(); drawNote();
       const open = S.state.unlocked || [], fresh = S.seen ? open.filter((x) => !S.seen.includes(x)) : [];
       S.seen = open.slice();
       if (reveal && S.phase !== "hook" && S.state.phase === "hook") goPhase("hook");   // the reveal shows on everyone's screen
       else if (!S.phase || !isOpen(S.phase)) { S.phase = lastOpen(); hideBanner(); render(); }
       else if (rehook && S.phase === "hook") render();
+      else if (recrypto && S.phase === "crypto") render();
+      else if (relab && S.phase === "review") render();
       else {
         renderNav();
         const next = L.phases.filter((p) => fresh.includes(p.id) && p.id !== S.phase).pop();
@@ -177,44 +183,51 @@
     const el = document.getElementById("note"), m = (S.state && S.state.message) || "";
     el.textContent = m; el.classList.toggle("hidden", !m);
   }
+  // CER practice and the sorter were also done on day 1, so their old done flag does not count today.
+  function finished(id) {
+    if (id === "cer") return L.cer.items.filter((x) => L.cer.required.includes(x.id)).every(itemDone);
+    if (id === "sort") return [...L.sorter.round1, ...L.sorter.round2.filter((s) => L.sorter.required2.includes(s.id))].every((s) => !!get("sort." + s.id + ".label"));
+    return !!get(id + ".done");
+  }
   function renderNav() {
     nav.classList.remove("hidden");
     const at = L.phases.findIndex((p) => p.id === S.phase);
     let on;
     const cells = L.phases.map((p, i) => {
-      const fin = !!get(p.id + ".done"), b = h("button", { class: S.phase === p.id ? "on" : "", "aria-current": S.phase === p.id ? "step" : false, disabled: !isOpen(p.id), onclick: () => goPhase(p.id) },
+      const fin = finished(p.id), b = h("button", { class: S.phase === p.id ? "on" : "", "aria-current": S.phase === p.id ? "step" : false, disabled: !isOpen(p.id), onclick: () => goPhase(p.id) },
         p.name, fin ? [" ", icon("check"), h("span", { class: "sr" }, "finished")] : null);
       if (S.phase === p.id) on = b;
       return b;
     });
     const keep = nav.scrollLeft;
-    nav.replaceChildren(h("div", { class: "path" }, garden(L.phases.length, at, .5, { H: 24, done: (i) => !!get(L.phases[i].id + ".done") }), h("div", { class: "cells" }, cells)));
+    nav.replaceChildren(h("div", { class: "path" }, garden(L.phases.length, at, .5, { H: 24, done: (i) => finished(L.phases[i].id) }), h("div", { class: "cells" }, cells)));
     nav.scrollLeft = keep;
     if (on && S.navAt !== S.phase) { S.navAt = S.phase; nav.scrollLeft = on.offsetLeft - nav.clientWidth / 2 + on.offsetWidth / 2; }
   }
   function renderMain() {
     app.dataset.phase = S.phase || "";
     if (!S.phase) { app.replaceChildren(h("div", { class: "card locked" }, h("h2", {}, "Hang tight"), h("p", { class: "muted" }, "Your teacher will open the first section in a moment."))); return; }
-    const fn = { pre: () => test("pre"), hook, table, lab, cer, sort, post: () => test("post"), done }[S.phase];
-    app.replaceChildren(fn());
+    const fn = { pre: () => test("pre"), hook, crypto, review, table, lab, cer, sort, post: () => test("post"), done }[S.phase];
+    app.replaceChildren(...(S.welcome ? [h("p", { class: "welcome", role: "status" }, S.welcome)] : []), fn());
+    S.welcome = null;
     window.scrollTo(0, 0); tickClock();
   }
+
+  // ---------- CER parts. Each one is shown as the question it answers. Plain text, so nothing looks like a button ----------
+  const part = (k, ...kids) => h("div", { class: "part" }, h("p", { class: "part-q" }, h("b", {}, L.cer.parts[k].name + ": "), L.cer.parts[k].q), ...kids);
+  const opener = (ta, o) => h("button", { type: "button", onclick: () => { ta.value = (ta.value ? ta.value.trim() + " " : "") + o.replace(/\.\.\.$/, " "); ta.focus(); ta.dispatchEvent(new Event("input")); } }, o);
 
   // ---------- reusable CER writer ----------
   function cerWriter(existing, changed) {
     const box = h("div", {});
     const fields = {};
     ["C", "E", "R"].forEach((k) => {
-      const names = { C: "Claim", E: "Evidence", R: "Reasoning" };
-      const ta = h("textarea", { placeholder: L.cer.tests[k] });
+      const P = L.cer.parts[k], ta = h("textarea", { placeholder: P.help });
       ta.value = (existing && existing[k]) || "";
-      ta.setAttribute("aria-label", names[k]); ta.maxLength = 1400;
+      ta.setAttribute("aria-label", `${P.name}: ${P.q}`); ta.maxLength = 1400;
       ta.addEventListener("input", changed);
       fields[k] = ta;
-      box.append(h("div", { class: "cer-box " + k },
-        h("div", {}, h("span", { class: "tag t-" + k }, names[k]), " ", h("span", { class: "small muted" }, L.cer.tests[k])),
-        h("div", { class: "openers" }, L.cer.openers[k].map((o) => h("button", { type: "button", onclick: () => { ta.value = (ta.value ? ta.value.trim() + " " : "") + o.replace(/\.\.\.$/, " "); ta.focus(); ta.dispatchEvent(new Event("input")); } }, o))),
-        ta));
+      box.append(part(k, h("div", { class: "openers" }, L.cer.openers[k].map((o) => opener(ta, o))), ta));
     });
     return { el: box, val: () => ({ C: fields.C.value.trim(), E: fields.E.value.trim(), R: fields.R.value.trim() }), fields };
   }
@@ -269,7 +282,8 @@
     });
     const cw = cerWriter(draft.cer, () => keep());
     const cerCard = h("div", { class: "card" }, h("h3", {}, `${T.mc.length + 1}. ${T.cer.prompt}`));
-    if (T.cer.factBox) cerCard.append(h("div", { class: "fb info" }, h("b", {}, "Facts you can use"), h("ul", { style: "margin:6px 0 0" }, T.cer.factBox.map((f) => h("li", {}, f)))));
+    const facts = T.cer.factBox ? T.cer.factBox.concat(kind === "post" ? labLines() : []) : null;
+    if (facts) cerCard.append(h("div", { class: "fb info" }, h("b", {}, "Facts you can use"), h("ul", { style: "margin:6px 0 0" }, facts.map((f) => h("li", {}, f)))));
     cerCard.append(cw.el);
     wrap.append(cerCard);
     const err = errNode();
@@ -287,6 +301,7 @@
         btn.disabled = false; btn.textContent = "Submit"; return;
       }
       setPath(S.rec, "submit." + slot, rec); setPath(S.rec, kind + ".done", true);
+      if (pending.phase) pending.phase = kind;   // a batched save sent later must not move "last saved" back
       try { localStorage.removeItem(draftKey(slot)); } catch (e) {}
       delete dirty[slot];
       if (S.phase === kind) render();
@@ -347,10 +362,81 @@
     return wrap;
   }
 
+  // ---------- DAY 2 QUESTION OF THE DAY ----------
+  // Guess, wait, then the teacher reveals the live price on every screen.
+  const dollars = (s) => { const n = Number(String(s).replace(/[$,\s]/g, "")); return Number.isFinite(n) ? n : NaN; };
+  function crypto() {
+    const C = L.crypto, guess = get("crypto.guess"), rv = S.state.cryptoReveal;
+    const wrap = h("div", {}, h("h2", {}, "Question of the day"));
+    const card = h("div", { class: "card" }, h("h3", {}, C.q));
+    wrap.append(card);
+    if (guess === undefined && !rv) {
+      const inp = h("input", { type: "text", inputmode: "decimal", id: "guess", placeholder: "Your guess in dollars", "aria-label": "Your guess in dollars", autocomplete: "off", style: "max-width:320px" });
+      const err = errNode();
+      const go = h("button", { class: "btn", onclick: async () => {
+        const n = dollars(inp.value);
+        if (!(n > 0)) { err.textContent = "Enter a dollar amount greater than 0"; return; }
+        go.disabled = true; go.textContent = "Sending...";
+        save("crypto.guess", Math.round(n)); save("crypto.at", Date.now());
+        try { await Promise.race([flushDrafts(), new Promise((_, r) => setTimeout(() => r(new Error("slow")), 12000))]); S.cryptoErr = ""; }
+        catch (e) { S.cryptoErr = "Your guess is kept on this computer and will send when the connection is back."; }
+        if (S.phase === "crypto") render();
+      } }, "Send my guess");
+      inp.addEventListener("input", () => (err.textContent = ""));
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") go.click(); });
+      card.append(h("label", { for: "guess" }, "Your guess"), h("div", { class: "row", style: "margin-top:6px" }, h("span", { class: "big" }, "$"), inp, go), err);
+      return wrap;
+    }
+    if (guess !== undefined) card.append(h("p", { class: "big" }, "Your guess: " + money(guess)));
+    if (!rv) { card.append(h("div", { class: "fb info", role: "status" }, S.cryptoErr || "Waiting for your teacher to reveal.")); return wrap; }
+    const off = guess === undefined ? null : guess - rv.value;
+    card.append(h("div", { class: "fb ok", role: "status" },
+      h("p", { class: "big", style: "margin:0" }, `1 BTC = ${money2(rv.price)} today × ${C.coins.toLocaleString()} = ${money(rv.value)}`),
+      h("p", { class: "small", style: "margin:4px 0 0" }, "Price checked at " + new Date(rv.fetchedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + (rv.source ? ", from " + rv.source : ""))),
+      off == null ? h("p", { class: "muted" }, "You did not send a guess.") : h("p", { class: "big" }, off === 0 ? "Exactly right." : `You were off by ${money(Math.abs(off))}, ${off < 0 ? "too low" : "too high"}.`));
+    const ta = h("textarea", { id: "feel", "aria-label": C.followUp, maxlength: 300, style: "min-height:52px" });
+    ta.value = (getDraft("feel").text ?? get("crypto.feel", ""));
+    ta.addEventListener("input", () => setDraft("feel", { text: ta.value }));
+    const fb = h("div", { role: "status" }), err = errNode();
+    const keep = h("button", { class: "btn", style: "margin-top:8px", onclick: () => {
+      const t = ta.value.trim();
+      if (!t) { err.textContent = "Write a few words first"; return; }
+      err.textContent = ""; save("crypto.feel", t); save("crypto.done", true); flushQuiet();
+      fb.replaceChildren(h("div", { class: "fb ok" }, "Saved."));
+    } }, "Save");
+    wrap.append(h("div", { class: "card" }, h("label", { for: "feel" }, C.followUp), ta, keep, err, fb));
+    return wrap;
+  }
+  const money2 = (n) => "$" + Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // ---------- DAY 2 REVIEW ----------
+  // Class lab results come from the teacher page, which can read every student's saved lab.
+  function labLines() {
+    const D = L.review.labDefaults, x = S.state.labStats;
+    if (!x || !x.n) return [`Our class lab: Casey's 10-year result was ${D.casey}`, `Our class lab: Jordan ended with ${D.jordan}`];
+    return [`Our class lab: Casey's average 10-year result was ${money(x.casey)}`, `Our class lab: Jordan's median final value was ${money(x.jordan)}, from $36,000 put in`];
+  }
+  function review() {
+    const R = L.review, x = S.state.labStats, D = R.labDefaults, has = !!(x && x.n);
+    if (!get("review.done")) save("review.done", true);
+    const wrap = h("div", {}, h("h2", {}, "Three ways to grow money"));
+    wrap.append(h("div", { class: "card scroll" }, h("table", { class: "t" },
+      h("tr", {}, h("th", {}, ""), h("th", {}, h("span", { class: "tag t-investing" }, "Investing")), h("th", {}, h("span", { class: "tag t-trading" }, "Trading")), h("th", {}, h("span", { class: "tag t-gambling" }, "Gambling"))),
+      R.rows.map((r) => h("tr", {}, h("th", {}, r.label), h("td", {}, r.investing), h("td", {}, r.trading), h("td", {}, r.gambling))))));
+    wrap.append(h("div", { class: "card" }, h("h3", {}, "Key numbers"), h("div", { class: "nums" }, R.numbers.map((n) => h("div", {}, h("b", {}, n.value), h("span", {}, n.label))))));
+    wrap.append(h("div", { class: "card" }, h("h3", {}, "Our class lab results"),
+      h("div", { class: "nums" },
+        h("div", {}, h("b", {}, has ? money(x.casey) : D.casey), h("span", {}, has ? "Casey's average 10-year result, across all runs" : "Casey's 10-year betting result")),
+        h("div", {}, h("b", {}, has ? money(x.jordan) : D.jordan), h("span", {}, has ? "Jordan's median final value, from $36,000 put in" : "Jordan's index fund result")),
+        has ? h("div", {}, h("b", {}, String(x.n)), h("span", {}, x.n === 1 ? "student saved lab results" : "students saved lab results")) : null)));
+    wrap.append(h("div", { class: "fb info" }, R.note));
+    return wrap;
+  }
+
   // ---------- TABLE ----------
   function table() {
     const T = L.table;
-    const wrap = h("div", {}, h("h2", {}, "Three ways to use money"), h("p", { class: "muted" }, "Watch the video, then use this table to fill in your notes sheet."));
+    const wrap = h("div", {}, h("h2", {}, "Three ways to grow money"), h("p", { class: "muted" }, "Watch the video, then use this table to fill in your notes sheet."));
     wrap.append(h("div", { class: "card scroll" }, h("table", { class: "t" },
       h("tr", {}, h("th", {}, ""), h("th", {}, h("span", { class: "tag t-investing" }, "Investing")), h("th", {}, h("span", { class: "tag t-trading" }, "Trading")), h("th", {}, h("span", { class: "tag t-gambling" }, "Gambling"))),
       T.rows.map((r) => h("tr", {}, h("th", {}, r.label), h("td", {}, r.investing), h("td", {}, r.trading), h("td", {}, r.gambling))))));
@@ -517,24 +603,30 @@
   // ---------- CER PRACTICE ----------
   function cer() {
     const P = L.cer;
-    const wrap = h("div", {}, h("h2", {}, "CER: you already do this every day"),
-      h("div", { class: "fb info" }, P.detective));
-    wrap.append(h("div", { class: "card" }, ["C", "E", "R"].map((k) => h("div", { class: "cer-box " + k }, P.tests[k]))));
-    const one = (d) => h("div", { style: "margin-bottom:16px" }, h("b", {}, d.topic), ["C", "E", "R"].map((k) => h("div", { class: "cer-box " + k }, h("span", { class: "tag t-" + k }, k), " ", d[k])));
-    wrap.append(h("div", { class: "card" }, h("h3", {}, "Everyday example"), one(P.dailyLife[0]),
-      h("details", {}, h("summary", {}, `${P.dailyLife.length - 1} more examples`), P.dailyLife.slice(1).map(one)),
-      h("details", {}, h("summary", {}, "Sentence openers"), h("div", { class: "grid3" },
-        ["C", "E", "R"].map((k) => h("div", {}, h("span", { class: "tag t-" + k }, { C: "Claim", E: "Evidence", R: "Reasoning" }[k]), h("ul", { class: "small", style: "padding-left:18px" }, P.openers[k].map((o) => h("li", {}, o)))))))));
-    wrap.append(h("h2", {}, "Practice: 8 quick ones"));
-    wrap.append(stepper("cer", P.items.map((it, i) => ({ el: practiceItem(it, i), done: () => !!(get("cer.items." + it.id + ".correct") || (it.type === "short" && get("cer.items." + it.id))) })), "Item"));
+    const wrap = h("div", {}, h("h2", {}, "A CER answers three questions"));
+    wrap.append(h("div", { class: "card" }, ["C", "E", "R"].map((k) => part(k, h("p", { class: "muted", style: "margin:2px 0 0" }, P.parts[k].help))),
+      h("p", { style: "margin:14px 0 0" }, P.detective)));
+    const one = (d) => h("div", { class: "example" }, h("h4", {}, d.topic), ["C", "E", "R"].map((k) => part(k, h("p", { class: "ans" }, d[k]))));
+    wrap.append(h("div", { class: "card" }, h("h3", {}, "You already do this every day"), one(P.dailyLife[0]), one(P.dailyLife[4]),
+      h("details", {}, h("summary", {}, `${P.dailyLife.length - 2} more examples`), P.dailyLife.filter((x, i) => i !== 0 && i !== 4).map(one)),
+      h("details", {}, h("summary", {}, "Sentence starters"), ["C", "E", "R"].map((k) => h("div", { style: "margin-top:10px" }, h("b", {}, P.parts[k].name), h("ul", { class: "small", style: "padding-left:18px;margin:4px 0" }, P.openers[k].map((o) => h("li", {}, o))))))));
+    const req = P.items.filter((it) => P.required.includes(it.id)), bonus = P.items.filter((it) => !P.required.includes(it.id));
+    const step = (id, list) => stepper(id, list.map((it, i) => ({ el: practiceItem(it, i), done: () => itemDone(it) })), "Item");
+    wrap.append(h("h2", {}, `Practice: finish these ${req.length}`), step("cer", req));
+    // Bonus opens only after the required items, so there is one task on screen at a time
+    const box = h("div", {}), fill = () => box.replaceChildren(...(finished("cer") ? [h("h2", { style: "margin-top:32px" }, "Bonus"), h("p", { class: "muted" }, "Done with the required items. Try these if you have time."), step("cerBonus", bonus)] : [h("p", { class: "muted", style: "margin-top:24px" }, "Bonus items open when you finish these.")]));
+    S.onBonus = () => { if (S.phase === "cer" && finished("cer") && !box.querySelector(".steps")) fill(); };
+    fill(); wrap.append(box);
     return wrap;
   }
+  const itemDone = (x) => !!(get("cer.items." + x.id + ".correct") || (x.type === "short" && get("cer.items." + x.id)));
+  function checkCer() { if (L.cer.items.filter((x) => L.cer.required.includes(x.id)).every(itemDone) && !get("cer.done")) save("cer.done", true); if (S.onBonus) S.onBonus(); }
 
   function record(id, correct) {
     const prev = get("cer.items." + id, null);
     const rec = prev ? Object.assign({}, prev, { attempts: prev.attempts + 1, correct: prev.correct || correct }) : { attempts: 1, firstTry: correct, correct };
     save("cer.items." + id, rec);
-    if (L.cer.items.every((x) => get("cer.items." + x.id + ".correct") || (x.type === "short" && get("cer.items." + x.id)))) save("cer.done", true);
+    checkCer();
   }
 
   function practiceItem(it, i) {
@@ -546,11 +638,11 @@
       it.sentences.forEach((s, si) => {
         let ctl;
         if (it.type === "match") {
-          ctl = h("select", { style: "max-width:160px" }, h("option", { value: "" }, "Choose..."), ["C", "E", "R"].map((k) => h("option", { value: k }, { C: "Claim", E: "Evidence", R: "Reasoning" }[k])));
+          ctl = h("select", { style: "max-width:200px", "aria-label": "Which question does it answer?" }, h("option", { value: "" }, "Choose..."), ["C", "E", "R"].map((k) => h("option", { value: k }, L.cer.parts[k].name)));
           ctl.addEventListener("change", () => (picks[si] = ctl.value));
         } else {
-          const bs = ["C", "E", "R"].map((k) => h("button", { type: "button", class: k, onclick: () => { picks[si] = k; bs.forEach((b) => b.classList.toggle("sel", b.textContent === k)); } }, k));
-          ctl = h("span", { class: "lbl-btns" }, bs);
+          const bs = ["C", "E", "R"].map((k) => h("button", { type: "button", "aria-pressed": "false", onclick: () => { picks[si] = k; bs.forEach((b, bi) => { b.classList.toggle("sel", bi === "CER".indexOf(k)); b.setAttribute("aria-pressed", String(bi === "CER".indexOf(k))); }); } }, L.cer.parts[k].name));
+          ctl = h("span", { class: "lbl-btns plain" }, bs);
         }
         card.append(h("div", { class: "sent" }, h("span", {}, s.text), ctl));
       });
@@ -558,7 +650,7 @@
         if (Object.keys(picks).filter((k) => picks[k]).length < it.sentences.length) { say(false, "Label every sentence first"); return; }
         const wrong = it.sentences.filter((s, si) => picks[si] !== s.answer).length;
         record(it.id, wrong === 0);
-        say(wrong === 0, wrong === 0 ? "All correct. Evidence = what you can point to. Reasoning = why it matters." : `${wrong} not right yet. Ask: can I point to it (Evidence)? Does it explain WHY (Reasoning)?`);
+        say(wrong === 0, wrong === 0 ? "All correct. Evidence is proof you can point to. Reasoning explains why the proof backs up the answer." : `${wrong} not right yet. For each sentence ask: Is it the answer (Claim)? Is it proof I can point to (Evidence)? Does it explain why (Reasoning)?`);
       } }, "Check"));
     } else if (it.type === "mc") {
       const btns = it.choices.map((c, ci) => h("button", { type: "button", class: "choice", onclick: () => {
@@ -572,20 +664,20 @@
       card.append(h("div", { class: "row" }, inp, h("button", { class: "btn", onclick: () => {
         if (!inp.value.trim()) { say(false, "Type an answer first"); return; }
         const ok = it.answers.includes(norm(inp.value)); record(it.id, ok);
-        say(ok, (ok ? "Correct. " : "Hint: it's two words, and the sportsbook has it. ") + (ok ? it.explain : ""));
+        say(ok, ok ? "Correct. " + it.explain : it.hint || "Not quite. Try again.");
       } }, "Check")));
     } else if (it.type === "short") {
-      const ta = h("textarea", { placeholder: "This shows... because..." });
+      const ta = h("textarea", { placeholder: "This shows... because...", "aria-label": "Your Reasoning sentence" });
       ta.value = get("cer.items." + it.id + ".text", "");
-      card.append(h("div", { class: "openers" }, L.cer.openers.R.map((o) => h("button", { type: "button", onclick: () => { ta.value = (ta.value ? ta.value.trim() + " " : "") + o.replace(/\.\.\.$/, " "); ta.focus(); ta.dispatchEvent(new Event("input")); } }, o))), ta,
+      card.append(h("div", { class: "openers" }, L.cer.openers.R.map((o) => opener(ta, o))), ta,
         h("button", { class: "btn", style: "margin-top:8px", onclick: () => {
           const t = ta.value.trim();
           if (t.split(/\s+/).length < 6) { say(false, "Write a full sentence, at least 6 words"); return; }
           const hasWhy = it.keywords.some((k) => new RegExp("\\b" + k + "\\b", "i").test(t));
           const prev = get("cer.items." + it.id, null);
           save("cer.items." + it.id, { attempts: (prev ? prev.attempts : 0) + 1, firstTry: prev ? prev.firstTry : hasWhy, correct: hasWhy, text: t });
-          if (L.cer.items.every((x) => get("cer.items." + x.id + ".correct") || (x.type === "short" && get("cer.items." + x.id)))) save("cer.done", true);
-          fb.replaceChildren(h("div", { class: "fb " + (hasWhy ? "ok" : "no") }, hasWhy ? "Good, you explained WHY. Compare yours to this one:" : "Your sentence needs a WHY word like because, so, or this means. Compare to this one:", h("div", { class: "cer-box R", style: "margin-top:6px" }, it.model)));
+          checkCer();
+          fb.replaceChildren(h("div", { class: "fb " + (hasWhy ? "ok" : "no") }, hasWhy ? "Good, you explained why. Compare yours to this one:" : "Your sentence needs a why word like because, so, or this means. Compare to this one:", h("p", { class: "ans", style: "margin:6px 0 0" }, it.model)));
         } }, "Check"));
     }
     card.append(fb);
@@ -596,9 +688,23 @@
   const LABELS = ["investing", "trading", "gambling"];
   function sort() {
     const SO = L.sorter;
-    const wrap = h("div", {}, h("h2", {}, "Scenario sorter"),
-      h("p", {}, "Round 1: just pick the label. Round 2: pick the label (that's your Claim), then write your Evidence and Reasoning. The AI coach gives you feedback."));
-    wrap.append(h("h3", {}, "Round 1: speed sort"));
+    // One round on screen at a time. Round 2 opens by itself once round 1 is done.
+    const r1done = () => SO.round1.every((s) => get("sort." + s.id + ".label"));
+    if (!S.sortRound) S.sortRound = r1done() ? 2 : 1;
+    const go = (n) => { S.sortRound = n; render(); };
+    const tabs = h("div", { class: "seg rounds", role: "group", "aria-label": "Round" }, [[1, "Round 1: pick the label"], [2, "Round 2: write a CER"]].map(([n, t]) =>
+      h("button", { class: "btn " + (S.sortRound === n ? "" : "ghost"), "aria-pressed": String(S.sortRound === n), onclick: () => go(n) }, t)));
+    const wrap = h("div", {}, h("h2", {}, "Scenario sorter"), tabs);
+    if (S.sortRound === 2) {
+      const round2 = (id, list) => { const box = stepper(id, list.map((s) => ({ el: sorterCER(s, SO.round1.length + SO.round2.indexOf(s) + 1, () => box.refresh()), done: () => !!get("sort." + s.id + ".label") })), "Scenario"); return box; };
+      wrap.append(h("p", {}, "Pick the label. That is your Claim. Then write your Evidence and Reasoning. The coach asks you a question to help you revise."),
+        round2("r2", SO.round2.filter((s) => SO.required2.includes(s.id))));
+      const box = h("div", {}), fill = () => box.replaceChildren(...(finished("sort") ? [h("h3", { style: "margin-top:32px" }, "Bonus"), h("p", { class: "muted" }, "Done with the required scenarios. Try these if you have time."), round2("r2Bonus", SO.round2.filter((s) => !SO.required2.includes(s.id)))] : [h("p", { class: "muted", style: "margin-top:24px" }, "Bonus scenarios open when you finish these three.")]));
+      S.onBonus = () => { if (S.phase === "sort" && S.sortRound === 2 && finished("sort") && !box.querySelector(".steps")) fill(); };
+      fill(); wrap.append(box);
+      return wrap;
+    }
+    wrap.append(h("p", {}, "Pick investing, trading, or gambling for each one."));
     wrap.append(stepper("r1", SO.round1.map((s, i) => {
       const prev = get("sort." + s.id + ".label");
       const fb = h("div", { role: "status" });
@@ -609,14 +715,17 @@
         else save("sort." + s.id + ".label", lb);
         fb.replaceChildren(h("div", { class: "fb " + (ok ? "ok" : "no") }, ok ? "Yes. " + s.why : "Look again. How long is the money in? Who sets the odds? What would have to happen for this person to come out ahead?"));
         checkSort();
+        if (r1done()) fb.append(h("div", { class: "row", style: "margin-top:12px" }, h("span", {}, "Round 1 is done."), h("button", { class: "btn", onclick: () => { go(2); window.scrollTo(0, 0); } }, "Go to round 2", icon("next"))));
       } }, lb));
       return { el: h("div", { class: "card" }, h("p", { class: "big", style: "margin-top:0;font-weight:500" }, `${i + 1}. ${s.text}`), h("span", { class: "lbl-btns" }, bs), fb), done: () => !!get("sort." + s.id + ".label") };
     }), "Scenario"));
-    wrap.append(h("h3", {}, "Round 2: Claim, Evidence, Reasoning"));
-    const r2 = stepper("r2", SO.round2.map((s, i) => ({ el: sorterCER(s, SO.round1.length + i + 1, () => r2.refresh()), done: () => !!get("sort." + s.id + ".label") })), "Scenario");
-    wrap.append(r2);
-    function checkSort() { if ([...SO.round1, ...SO.round2].every((s) => get("sort." + s.id + ".label"))) save("sort.done", true); }
     return wrap;
+  }
+  // Round 1 and the required round 2 scenarios
+  function checkSort() {
+    const SO = L.sorter;
+    if ([...SO.round1, ...SO.round2.filter((s) => SO.required2.includes(s.id))].every((s) => get("sort." + s.id + ".label")) && !get("sort.done")) save("sort.done", true);
+    if (S.onBonus) S.onBonus();
   }
 
   function sorterCER(s, n, changed) {
@@ -627,10 +736,11 @@
     const bs = LABELS.map((lb) => h("button", { type: "button", class: lb + (label === lb ? " sel" : ""), onclick: () => { label = lb; bs.forEach((b) => b.classList.toggle("sel", b.textContent === lb)); keep(); } }, lb));
     const mk = (k, ph) => {
       const ta = h("textarea", { placeholder: ph, style: "min-height:52px" }); ta.value = dr[k] || ""; ta.maxLength = 1400; ta.addEventListener("input", () => keep()); ta.setAttribute("aria-label", k);
-      const ops = h("div", { class: "openers" }, L.cer.openers[k === "evidence" ? "E" : "R"].slice(0, 5).map((o) => h("button", { type: "button", onclick: () => { ta.value = (ta.value ? ta.value.trim() + " " : "") + o.replace(/\.\.\.$/, " "); ta.focus(); ta.dispatchEvent(new Event("input")); } }, o)));
-      return { ta, el: h("div", { class: "cer-box " + (k === "evidence" ? "E" : "R") }, h("span", { class: "tag t-" + (k === "evidence" ? "E" : "R") }, k === "evidence" ? "Evidence" : "Reasoning"), ops, ta) };
+      const K = k === "evidence" ? "E" : "R";
+      ta.setAttribute("aria-label", `${L.cer.parts[K].name}: ${L.cer.parts[K].q}`);
+      return { ta, el: part(K, h("div", { class: "openers" }, L.cer.openers[K].slice(0, 5).map((o) => opener(ta, o))), ta) };
     };
-    const ev = mk("evidence", "What detail in the scenario can you point to?"), rs = mk("reasoning", "Why does that detail make it this label?");
+    const ev = mk("evidence", "What detail in the scenario can you point to?"), rs = mk("reasoning", "Why does that detail make it investing, trading, or gambling?");
     const fb = h("div", { role: "status" });
     if (prev.ai) fb.append(aiFb(prev.ai));
     const err = errNode();
@@ -651,10 +761,10 @@
       save("sort." + s.id, Object.assign({}, prev, rec)); Object.assign(prev, rec);
       fb.replaceChildren(aiFb(ai)); changed();
       btn.disabled = false; btn.textContent = "Revise and get feedback again";
-      if ([...L.sorter.round1, ...L.sorter.round2].every((x) => get("sort." + x.id + ".label"))) save("sort.done", true);
+      checkSort();
     } }, prev.ai ? "Revise and get feedback again" : "Get feedback");
     return h("div", { class: "card" }, h("p", { style: "margin-top:0" }, `${n}. ${s.text}`),
-      h("div", { class: "small muted" }, "Claim (pick one):"), h("span", { class: "lbl-btns" }, bs), ev.el, rs.el, btn, err, fb);
+      part("C", h("p", { class: "muted", style: "margin:2px 0 6px" }, "Pick one."), h("span", { class: "lbl-btns" }, bs)), ev.el, rs.el, btn, err, fb);
   }
   function aiFb(ai) {
     if (ai.unavailable) return h("div", { class: "fb info" }, ai.feedback);
